@@ -1,0 +1,12 @@
+dist
+build
+*.spec
+__pycache__
+app.py
+make_icon.py
+build.bat
+requirements-desktop.txt
+icon.ico
+*.xlsx
+*.csv
+dev_server.py

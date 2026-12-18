@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>컬리 후기 감성 분석기</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🍊</text></svg>">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg: #0d0d17; --card: #171728; --line: #26263d; --text: #e8e8f4; --sub: #8a8aa8;
+    --pos: #22c55e; --neg: #f43f5e; --neu: #94a3b8; --violet: #a78bfa;
+    --grad: linear-gradient(90deg, #7b2ff7, #f107a3);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font-family: Pretendard, "Malgun Gothic", system-ui, sans-serif;
+    background-image: radial-gradient(circle at 15% -10%, rgba(157,43,214,.25), transparent 40%),
+                      radial-gradient(circle at 100% 0%, rgba(255,95,162,.15), transparent 35%);
+    min-height: 100vh;
+  }
+  .wrap { max-width: 1320px; margin: 0 auto; padding: 22px 20px 40px; }
+  header {
+    border-radius: 20px; padding: 22px 28px; display: flex; align-items: center; gap: 16px;
+    background: linear-gradient(120deg, #5f0080, #9d2bd6 55%, #ff5fa2);
+    box-shadow: 0 10px 40px rgba(157,43,214,.35);
+  }
+  header h1 { margin: 0; font-size: 26px; font-weight: 800; letter-spacing: .5px; }
+  header p { margin: 4px 0 0; color: rgba(255,255,255,.85); font-size: 14px; }
+  header .badge { margin-left: auto; background: rgba(255,255,255,.18); border-radius: 999px;
+    padding: 7px 14px; font-size: 12px; font-weight: 700; white-space: nowrap; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 16px; }
+  .input { margin-top: 16px; padding: 16px 18px; }
+  .row { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+  .field { display: flex; flex-direction: column; gap: 5px; }
+  .field label { color: var(--sub); font-size: 12px; font-weight: 600; }
+  .grow { flex: 1; min-width: 260px; }
+  input, select {
+    background: #0f0f1e; border: 1px solid #2e2e4a; border-radius: 10px; color: var(--text);
+    padding: 10px 12px; font: inherit; font-size: 14px; outline: none;
+  }
+  input:focus, select:focus { border-color: #b14bf4; }
+  button {
+    border: 0; border-radius: 10px; padding: 11px 18px; font: inherit; font-weight: 700;
+    font-size: 14px; cursor: pointer; color: white; transition: transform .1s, filter .2s;
+  }
+  button:hover:not(:disabled) { filter: brightness(1.15); }
+  button:active:not(:disabled) { transform: scale(.97); }
+  button:disabled { background: #23233a !important; color: #55556f; cursor: default; box-shadow: none !important; }
+  .primary { background: var(--grad); box-shadow: 0 4px 20px rgba(241,7,163,.4); min-width: 140px; }
+  .excel { background: #16a34a; }
+  .ghost { background: transparent; border: 1px solid #3a3a5c; color: #c9c9e0; }
+  .progress { height: 10px; background: #1a1a2e; border-radius: 5px; margin-top: 14px; overflow: hidden; }
+  .progress div { height: 100%; width: 0; border-radius: 5px;
+    background: linear-gradient(90deg, #7b2ff7, #f107a3, #ffb347); transition: width .4s; }
+  .progress.loading div { width: 40%; animation: slide 1.2s ease-in-out infinite; }
+  @keyframes slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(260%); } }
+  #status { color: var(--sub); font-size: 13px; margin-top: 8px; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 16px; }
+  .stat { padding: 16px 20px; border-left: 4px solid var(--c); box-shadow: 0 6px 30px color-mix(in srgb, var(--c) 18%, transparent); }
+  .stat .t { color: var(--sub); font-size: 13px; font-weight: 700; }
+  .stat .v { font-size: 34px; font-weight: 800; color: var(--c); margin: 2px 0; }
+  .stat .s { color: var(--sub); font-size: 12px; }
+  .main { display: grid; grid-template-columns: 5fr 7fr; gap: 14px; margin-top: 16px; }
+  .panel { padding: 16px; display: flex; flex-direction: column; min-height: 560px; }
+  .seg { display: flex; gap: 6px; flex-wrap: wrap; }
+  .seg button { background: #0f0f1e; border: 1px solid #2e2e4a; color: var(--sub); padding: 8px 15px; font-weight: 600; }
+  .seg button.on { background: var(--grad); color: white; border-color: transparent; }
+  .chart-box { position: relative; flex: 1; min-height: 420px; margin-top: 10px; }
+  .center { position: absolute; left: 50%; top: 46%; transform: translate(-50%, -50%); text-align: center; pointer-events: none; }
+  .center b { display: block; font-size: 44px; color: var(--pos); }
+  .center span { color: var(--sub); font-size: 14px; }
+  #summary { color: #c9c9e0; font-size: 13px; line-height: 1.6; margin-top: 8px; }
+  .tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .tools input { flex: 1; min-width: 160px; }
+  #count { color: var(--sub); font-size: 13px; }
+  .table { margin-top: 12px; overflow: auto; flex: 1; max-height: 640px; border-radius: 10px; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { position: sticky; top: 0; background: #20203a; color: #c4b5fd; text-align: left; padding: 10px; font-weight: 700; }
+  td { padding: 10px; border-bottom: 1px solid #24243a; vertical-align: top; line-height: 1.5; }
+  tr.긍정 { background: #13251d; } tr.부정 { background: #2b1520; } tr.중립 { background: #1c1c2c; }
+  .pill { font-weight: 800; white-space: nowrap; }
+  .pill.긍정 { color: var(--pos); } .pill.부정 { color: var(--neg); } .pill.중립 { color: var(--neu); }
+  .found { color: var(--sub); font-size: 12px; min-width: 150px; }
+  .content { white-space: pre-line; }
+  .empty { color: var(--sub); text-align: center; padding: 80px 0; }
+  footer { color: #55556f; font-size: 12px; text-align: center; margin-top: 24px; }
+  @media (max-width: 960px) {
+    .stats { grid-template-columns: repeat(2, 1fr); }
+    .main { grid-template-columns: 1fr; }
+    header .badge { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div style="font-size:40px">🍊</div>
+    <div>
+      <h1>KURLY REVIEW ANALYZER</h1>
+      <p id="subtitle">컬리 상품 후기를 모아 긍정·부정 의견을 한눈에 보여 드려요</p>
+    </div>
+    <div class="badge">Python · Pandas · Vercel</div>
+  </header>
+
+  <section class="card input">
+    <div class="row">
+      <div class="field grow">
+        <label for="url">상품 주소</label>
+        <input id="url" value="https://www.kurly.com/goods/5062316?collectionCode=catg-best-fruit"
+               placeholder="https://www.kurly.com/goods/…">
+      </div>
+      <div class="field">
+        <label for="limit">수집 개수</label>
+        <select id="limit">
+          <option value="100">100건</option><option value="200">200건</option>
+          <option value="300" selected>300건</option><option value="500">500건</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="sort">정렬</label>
+        <select id="sort"><option value="RECENTLY">최신순</option><option value="RECOMMEND">추천순</option></select>
+      </div>
+      <button id="go" class="primary">🚀 분석 시작</button>
+      <button id="xlsx" class="excel" disabled>📊 엑셀 저장</button>
+      <button id="csv" class="ghost" disabled>CSV</button>
+    </div>
+    <div class="progress" id="bar"><div></div></div>
+    <div id="status">주소를 확인하고 [분석 시작]을 눌러 주세요.</div>
+  </section>
+
+  <section class="stats">
+    <div class="card stat" style="--c: var(--violet)"><div class="t">📝 전체 후기</div><div class="v" id="v-total">–</div><div class="s" id="s-total">&nbsp;</div></div>
+    <div class="card stat" style="--c: var(--pos)"><div class="t">😊 긍정</div><div class="v" id="v-pos">–</div><div class="s" id="s-pos">&nbsp;</div></div>
+    <div class="card stat" style="--c: var(--neg)"><div class="t">😞 부정</div><div class="v" id="v-neg">–</div><div class="s" id="s-neg">&nbsp;</div></div>
+    <div class="card stat" style="--c: var(--neu)"><div class="t">😐 중립</div><div class="v" id="v-neu">–</div><div class="s" id="s-neu">&nbsp;</div></div>
+  </section>
+
+  <section class="main">
+    <div class="card panel">
+      <div class="seg" id="chartTabs">
+        <button class="on" data-mode="pie">🍩 감성 분포</button>
+        <button data-mode="words">📊 자주 나온 표현</button>
+      </div>
+      <div class="chart-box">
+        <canvas id="chart"></canvas>
+        <div class="center" id="center" hidden><b id="c-pct">0%</b><span>긍정 비율</span></div>
+        <div class="empty" id="chartEmpty">📊<br>아직 분석한 후기가 없습니다</div>
+      </div>
+      <div id="summary"></div>
+    </div>
+    <div class="card panel">
+      <div class="tools">
+        <div class="seg" id="filter">
+          <button class="on" data-f="전체">전체</button><button data-f="긍정">긍정</button>
+          <button data-f="부정">부정</button><button data-f="중립">중립</button>
+        </div>
+        <input id="q" placeholder="🔍 후기 내용 검색…">
+        <span id="count"></span>
+      </div>
+      <div class="table">
+        <table>
+          <thead><tr><th style="width:72px">판정</th><th style="width:56px">점수</th><th style="width:100px">작성일</th><th>후기 내용</th><th>찾은 표현</th></tr></thead>
+          <tbody id="rows"><tr><td colspan="5" class="empty">분석 결과가 여기에 표시됩니다</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <footer>후기 문장 속 단어로 긍정·부정을 판단하는 간단한 분석입니다 (AI 아님). 데이터 출처: 컬리 공개 상품 후기</footer>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const COLORS = { 긍정: "#22c55e", 부정: "#f43f5e", 중립: "#94a3b8" };
+const ORDER = ["긍정", "부정", "중립"];
+let data = null, chart = null, mode = "pie", filter = "전체";
+
+Chart.defaults.color = "#e8e8f4";
+Chart.defaults.font.family = "Pretendard, 'Malgun Gothic', sans-serif";
+
+function params() {
+  return new URLSearchParams({ url: $("url").value.trim(), limit: $("limit").value, sort: $("sort").value });
+}
+
+async function run() {
+  const go = $("go");
+  go.disabled = true; $("xlsx").disabled = true; $("csv").disabled = true;
+  $("bar").className = "progress loading";
+  $("status").textContent = `⏳ 후기 ${$("limit").value}건을 모아 분석하는 중… (10초 정도 걸려요)`;
+  try {
+    const res = await fetch("/api/analyze?" + params());
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.error || res.statusText);
+    data = json;
+    $("bar").className = "progress"; $("bar").firstElementChild.style.width = "100%";
+    $("status").textContent = `✅ 후기 ${data.total}건 수집·분석 완료`;
+    $("subtitle").textContent = "📦 " + data.product;
+    $("xlsx").disabled = false; $("csv").disabled = false;
+    renderStats(); renderChart(); renderTable();
+  } catch (e) {
+    $("bar").className = "progress"; $("bar").firstElementChild.style.width = "0";
+    $("status").textContent = "❌ " + e.message;
+  } finally {
+    go.disabled = false;
+  }
+}
+
+function countUp(el, to) {
+  const start = performance.now();
+  const step = (t) => {
+    const p = Math.min(1, (t - start) / 700);
+    el.textContent = Math.round(to * (1 - Math.pow(1 - p, 3))).toLocaleString();
+    if (p < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+function renderStats() {
+  countUp($("v-total"), data.total);
+  $("s-total").textContent = `기간 ${data.period[0]} ~ ${data.period[1]}`;
+  [["pos", "긍정"], ["neg", "부정"], ["neu", "중립"]].forEach(([id, k]) => {
+    countUp($("v-" + id), data.counts[k]);
+    $("s-" + id).textContent = `전체의 ${data.percent[k]}%`;
+  });
+  const t = data.topLiked;
+  $("summary").innerHTML = `💬 평균 후기 길이 <b>${Math.round(data.avgLength)}자</b> · 가장 도움된 후기
+    (${t.likes}명, <span style="color:${COLORS[t.sentiment]}">${t.sentiment}</span>): ${esc(t.content.slice(0, 60))}…`;
+}
+
+function renderChart() {
+  if (!data) return;
+  $("chartEmpty").hidden = true;
+  if (chart) chart.destroy();
+  const ctx = $("chart");
+  if (mode === "pie") {
+    const keys = ORDER.filter((k) => data.counts[k] > 0);
+    $("center").hidden = false;
+    $("c-pct").textContent = Math.round(data.percent["긍정"]) + "%";
+    chart = new Chart(ctx, {
+      type: "doughnut",
+      data: { labels: keys.map((k) => `${k} ${data.counts[k]}건`),
+              datasets: [{ data: keys.map((k) => data.counts[k]), backgroundColor: keys.map((k) => COLORS[k]),
+                           borderColor: "#171728", borderWidth: 4, hoverOffset: 14 }] },
+      options: {
+        cutout: "58%", maintainAspectRatio: false, animation: { animateRotate: true, duration: 1000 },
+        layout: { padding: 10 },
+        plugins: {
+          title: { display: true, text: `후기 감성 분포 · 총 ${data.total}건`, font: { size: 16, weight: "bold" } },
+          legend: { position: "bottom", labels: { padding: 18, font: { size: 13 }, usePointStyle: true } },
+          tooltip: { callbacks: { label: (c) => ` ${c.label} (${(c.raw / data.total * 100).toFixed(1)}%)` } },
+        },
+      },
+    });
+  } else {
+    $("center").hidden = true;
+    const pos = data.topPositive, neg = data.topNegative;
+    chart = new Chart(ctx, {
+      type: "bar",
+      data: { labels: [...pos.map((w) => "+ " + w[0]), ...neg.map((w) => "- " + w[0])],
+              datasets: [{ data: [...pos.map((w) => w[1]), ...neg.map((w) => w[1])],
+                           backgroundColor: [...pos.map(() => COLORS.긍정), ...neg.map(() => COLORS.부정)],
+                           borderRadius: 5, barPercentage: 0.75 }] },
+      options: {
+        indexAxis: "y", maintainAspectRatio: false,
+        plugins: { legend: { display: false },
+                   title: { display: true, text: "자주 나온 표현 · 긍정 / 부정 Top 8", font: { size: 16, weight: "bold" } } },
+        scales: { x: { grid: { color: "#2a2a44" }, ticks: { color: "#8a8aa8" } },
+                  y: { grid: { display: false }, ticks: { font: { size: 13 } } } },
+      },
+    });
+  }
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function renderTable() {
+  if (!data) return;
+  const q = $("q").value.trim();
+  const list = data.reviews.filter((r) => (filter === "전체" || r.sentiment === filter) && (!q || r.content.includes(q)));
+  $("count").textContent = list.length + "건";
+  $("rows").innerHTML = list.length ? list.map((r) => {
+    const found = [r.pos && "+ " + r.pos, r.neg && "- " + r.neg].filter(Boolean).join(" / ");
+    const score = (r.score > 0 ? "+" : "") + r.score;
+    return `<tr class="${r.sentiment}"><td class="pill ${r.sentiment}">● ${r.sentiment}</td>
+      <td class="pill ${r.sentiment}">${score}</td><td>${r.date}</td>
+      <td class="content">${esc(r.content)}</td><td class="found">${esc(found)}</td></tr>`;
+  }).join("") : `<tr><td colspan="5" class="empty">조건에 맞는 후기가 없습니다</td></tr>`;
+}
+
+function downloadCSV() {
+  const head = ["판정", "점수", "작성일", "도움돼요", "후기 내용", "긍정 표현", "부정 표현"];
+  const cell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+  const lines = [head.map(cell).join(","), ...data.reviews.map((r) =>
+    [r.sentiment, r.score, r.date, r.likes, r.content, r.pos, r.neg].map(cell).join(","))];
+  const blob = new Blob(["\ufeff" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: "kurly_reviews.csv" });
+  a.click(); URL.revokeObjectURL(a.href);
+}
+
+$("go").onclick = run;
+$("url").addEventListener("keydown", (e) => e.key === "Enter" && run());
+$("xlsx").onclick = () => {
+  $("status").textContent = "📊 엑셀 파일을 만드는 중… 잠시 뒤 다운로드가 시작돼요";
+  location.href = "/api/analyze?" + params() + "&format=xlsx";
+};
+$("csv").onclick = downloadCSV;
+$("q").oninput = renderTable;
+document.querySelectorAll("#chartTabs button").forEach((b) => b.onclick = () => {
+  document.querySelectorAll("#chartTabs button").forEach((x) => x.classList.toggle("on", x === b));
+  mode = b.dataset.mode; renderChart();
+});
+document.querySelectorAll("#filter button").forEach((b) => b.onclick = () => {
+  document.querySelectorAll("#filter button").forEach((x) => x.classList.toggle("on", x === b));
+  filter = b.dataset.f; renderTable();
+});
+</script>
+</body>
+</html>

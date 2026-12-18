@@ -1,5 +1,3 @@
-PyQt6
-pandas
-matplotlib
 requests
+pandas
 openpyxl
